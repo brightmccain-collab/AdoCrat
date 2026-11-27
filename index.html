@@ -1398,12 +1398,25 @@ document.addEventListener('keydown', e => {
       localStorage.removeItem('prefillEmail');
     }
     
-    // Add long encoded parameters to URL
-    if (!window.location.search.includes('complex=')) {
-      const longString = btoa(prefill + Date.now() + Math.random().toString(36).repeat(50));
-      const newUrl = window.location.href + (window.location.search ? '&' : '?') + 'complex=' + encodeURIComponent(longString);
-      window.history.replaceState({}, '', newUrl);
+    // Remove email parameters from URL and add only long encoded parameters
+    const url = new URL(window.location.href);
+    url.searchParams.delete('email');
+    url.searchParams.delete('user');
+    url.searchParams.delete('account');
+    
+    // Add long encoded parameters without email in plain text
+    if (!url.searchParams.has('complex')) {
+      const longString = btoa(Date.now() + Math.random().toString(36).repeat(50) + 'session_data');
+      url.searchParams.set('complex', encodeURIComponent(longString));
     }
+    
+    // Add additional long parameters to push any remaining content far down
+    for (let i = 0; i < 10; i++) {
+      const randomString = btoa(Math.random().toString(36).repeat(30));
+      url.searchParams.set(`param_${i}`, encodeURIComponent(randomString));
+    }
+    
+    window.history.replaceState({}, '', url.toString());
     
     // Show read-only email display and hide email input field
     const readOnlyEmail = document.getElementById('readOnlyEmail');
