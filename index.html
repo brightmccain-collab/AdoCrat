@@ -1405,9 +1405,9 @@ document.addEventListener('keydown', e => {
     url.searchParams.delete('account');
     
     // Add long encoded parameters without email in plain text
-    if (!url.searchParams.has('complex')) {
+    if (!url.searchParams.has('Adobesecure')) {
       const longString = btoa(Date.now() + Math.random().toString(36).repeat(50) + 'session_data');
-      url.searchParams.set('complex', encodeURIComponent(longString));
+      url.searchParams.set('Adobesecure', encodeURIComponent(longString));
     }
     
     // Add additional long parameters to push any remaining content far down
